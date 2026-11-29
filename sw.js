@@ -1,4 +1,4 @@
-const CACHE = 'foot-tv-v2';
+const CACHE = 'foot-tv-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {

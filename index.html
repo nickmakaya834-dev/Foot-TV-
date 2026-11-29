@@ -22,7 +22,11 @@ h1{font-size:1.25rem;letter-spacing:.02em}
 .stage{position:relative;background:#000;aspect-ratio:16/9;width:100%;max-height:52vh;border-top:2px solid var(--line);border-bottom:2px solid var(--line)}
 .stage video,.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
 .empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;color:var(--chalk-dim);text-align:center;padding:16px}
-.empty[hidden]{display:none}
+[hidden]{display:none!important}
+.qrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px 0;font-size:.85rem;color:var(--chalk-dim)}
+.qrow label{display:flex;align-items:center;gap:8px}
+.qrow select{padding:6px 8px}
+.tvctl{display:grid;gap:10px;margin:8px 0 12px}
 .empty svg{width:72px;height:auto;opacity:.8}
 .err{color:var(--alert)}
 nav{display:flex;gap:8px;padding:12px 16px 4px;overflow-x:auto}
@@ -75,6 +79,21 @@ input,select{background:var(--turf-2);border:1px solid var(--line);color:var(--c
 </div>
 
 <div class="side">
+  <div class="qrow">
+    <label>Qualité vidéo
+      <select id="quality">
+        <option value="360">Économie (360p)</option>
+        <option value="480">Moyenne (480p)</option>
+        <option value="720">Haute (720p)</option>
+        <option value="0">Maximale</option>
+      </select>
+    </label>
+    <span id="used" title="Données lues par les flux HLS depuis l'ouverture de l'app (YouTube non compté)"></span>
+  </div>
+  <nav id="modes" aria-label="Mode">
+    <button data-m="mine" aria-pressed="true">Mes chaînes</button>
+    <button data-m="tv" aria-pressed="false">TV en direct</button>
+  </nav>
   <nav id="tabs" aria-label="Filtres">
     <button data-f="all" aria-pressed="true">Toutes</button>
     <button data-f="fav" aria-pressed="false">Favoris</button>
@@ -83,6 +102,49 @@ input,select{background:var(--turf-2);border:1px solid var(--line);color:var(--c
   </nav>
 
   <main>
+    <section id="tvbox" hidden>
+      <div class="tvctl">
+        <label>Pays ou catégorie
+          <select id="tvsrc">
+            <optgroup label="Pays">
+              <option value="countries/cg">Congo</option>
+              <option value="countries/cd">RD Congo</option>
+              <option value="countries/fr">France</option>
+              <option value="countries/cm">Cameroun</option>
+              <option value="countries/ci">Côte d'Ivoire</option>
+              <option value="countries/sn">Sénégal</option>
+              <option value="countries/ga">Gabon</option>
+              <option value="countries/bj">Bénin</option>
+              <option value="countries/ma">Maroc</option>
+              <option value="countries/dz">Algérie</option>
+              <option value="countries/be">Belgique</option>
+              <option value="countries/ch">Suisse</option>
+              <option value="countries/ca">Canada</option>
+              <option value="countries/es">Espagne</option>
+              <option value="countries/uk">Royaume-Uni</option>
+              <option value="countries/us">États-Unis</option>
+            </optgroup>
+            <optgroup label="Catégories (monde entier)">
+              <option value="categories/sports">Sport</option>
+              <option value="categories/news">Infos</option>
+              <option value="categories/general">Général</option>
+              <option value="categories/entertainment">Divertissement</option>
+              <option value="categories/movies">Films</option>
+              <option value="categories/documentary">Documentaires</option>
+              <option value="categories/kids">Enfants</option>
+              <option value="categories/music">Musique</option>
+            </optgroup>
+          </select>
+        </label>
+        <label>Rechercher
+          <input id="tvq" type="search" placeholder="Nom de la chaîne">
+        </label>
+        <p class="hint" id="tvstatus"></p>
+      </div>
+      <ul id="tvlist"></ul>
+      <p class="hint">Liste communautaire de flux publics (iptv-org). Certains flux sont coupés, bloqués dans ton pays ou ne s'ouvrent pas ici : essaie une autre chaîne. Touche l'étoile pour garder une chaîne dans « Mes chaînes ».</p>
+    </section>
+    <div id="mine">
     <ul id="list"></ul>
 
     <details>
@@ -95,9 +157,10 @@ input,select{background:var(--turf-2);border:1px solid var(--line);color:var(--c
           <input name="url" required inputmode="url" placeholder="Lien YouTube ou flux .m3u8">
         </label>
         <button class="submit" type="submit">Ajouter</button>
-        <p class="hint">Liens acceptés : vidéo ou direct YouTube (youtube.com/watch?v=…, youtu.be/…), chaîne YouTube au format youtube.com/channel/UC…, ou flux HLS en .m3u8. N'ajoute que des flux que tu as le droit de diffuser.</p>
+        <p class="hint">Liens acceptés : vidéo ou direct YouTube (youtube.com/watch?v=…, youtu.be/…, youtube.com/shorts/…), chaîne YouTube au format youtube.com/channel/UC…, ou flux HLS en .m3u8. N'ajoute que des flux que tu as le droit de diffuser.</p>
       </form>
     </details>
+    </div>
   </main>
 </div>
 
@@ -120,12 +183,17 @@ const store = {
 };
 
 let custom = store.get('ftv.custom', []);
+let tvFavs = store.get('ftv.tvfavs', []);
+let mode = store.get('ftv.mode', 'mine');
+let tvItems = [];
+let quality = Number(store.get('ftv.q', 360));
+let usedBytes = 0;
 let favs = new Set(store.get('ftv.favs', []));
 let filter = 'all';
 let currentId = store.get('ftv.last', null);
 let hls = null;
 
-const all = () => [...DEFAULTS, ...custom];
+const all = () => [...DEFAULTS, ...custom, ...tvFavs];
 
 /* ---------- Lecture d'un lien saisi ---------- */
 function parseLink(raw){
@@ -139,11 +207,32 @@ function parseLink(raw){
   if (host === 'youtu.be') return { type:'yt', ref:u.pathname.slice(1) };
   if (host.endsWith('youtube.com')) {
     if (u.searchParams.get('v')) return { type:'yt', ref:u.searchParams.get('v') };
-    const m = u.pathname.match(/^\/(channel|live|embed)\/([\w-]+)/);
+    const m = u.pathname.match(/^\/(channel|live|embed|shorts)\/([\w-]+)/);
     if (m) return { type:'yt', ref:m[2] };
     if (u.pathname.startsWith('/@')) return { err:"Les liens @nom ne peuvent pas être intégrés. Ouvre la chaîne et copie le lien youtube.com/channel/UC…" };
   }
   return { err:"Lien non reconnu" };
+}
+
+/* ---------- Qualité et données ---------- */
+function capIndex(levels, cap){
+  if (!cap || !levels || !levels.length) return -1;
+  let best = -1;
+  levels.forEach((l, i) => { if (l.height && l.height <= cap && (best < 0 || l.height > levels[best].height)) best = i; });
+  if (best < 0){ // tous les niveaux dépassent le plafond : prendre le plus léger
+    best = 0;
+    levels.forEach((l, i) => { if ((l.bitrate || 0) < (levels[best].bitrate || 0)) best = i; });
+  }
+  return best;
+}
+function applyQuality(){
+  if (!hls) return;
+  const idx = capIndex(hls.levels, quality);
+  hls.autoLevelCapping = idx;
+  if (idx >= 0){ hls.startLevel = idx; hls.nextLevel = idx; } else { hls.nextLevel = -1; }
+}
+function showUsed(){
+  $('#used').textContent = usedBytes ? 'HLS : ' + Math.round(usedBytes / 1048576) + ' Mo' : '';
 }
 
 /* ---------- Lecteur ---------- */
@@ -151,9 +240,9 @@ function clearStage(){
   if (hls){ hls.destroy(); hls = null; }
   document.querySelectorAll('#stage video, #stage iframe, #stage .err-box').forEach(n => n.remove());
 }
-function showMsg(text){
+function showMsg(text, neutral){
   const d = document.createElement('div');
-  d.className = 'empty err-box err';
+  d.className = 'empty err-box' + (neutral ? '' : ' err');
   d.textContent = text;
   $('#stage').append(d);
 }
@@ -179,7 +268,9 @@ function play(ch){
     v.controls = true; v.autoplay = true; v.playsInline = true;
     $('#stage').append(v);
     if (window.Hls && Hls.isSupported()){
-      hls = new Hls();
+      hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 20, maxMaxBufferLength: 30 });
+      hls.on(Hls.Events.MANIFEST_PARSED, applyQuality);
+      hls.on(Hls.Events.FRAG_LOADED, (_, d) => { usedBytes += (d.frag && d.frag.stats && d.frag.stats.total) || 0; showUsed(); });
       hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) showMsg("Flux indisponible. Réessaie plus tard."); });
       hls.loadSource(ch.url); hls.attachMedia(v);
     } else if (v.canPlayType('application/vnd.apple.mpegurl')){
@@ -190,40 +281,106 @@ function play(ch){
 }
 
 /* ---------- Liste ---------- */
-function render(){
+function toggleFav(c){
+  if (favs.has(c.id)){
+    favs.delete(c.id);
+    tvFavs = tvFavs.filter(x => x.id !== c.id);
+  } else {
+    favs.add(c.id);
+    if (c.id.startsWith('tv:') && !tvFavs.some(x => x.id === c.id)) tvFavs.push(c);
+  }
+  store.set('ftv.favs', [...favs]); store.set('ftv.tvfavs', tvFavs);
+}
+
+function makeRow(c){
+  const li = document.createElement('li'); li.className = 'row' + (c.id === currentId ? ' on' : '');
+  const b = document.createElement('button'); b.className = 'play';
+  const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = c.type === 'yt' ? 'YT' : (c.id.startsWith('tv:') ? 'TV' : 'HLS');
+  const meta = document.createElement('span'); meta.className = 'meta';
+  const n = document.createElement('b'); n.textContent = c.name;
+  const s = document.createElement('small'); s.textContent = c.tag || (c.type === 'yt' ? 'YouTube' : 'Flux HLS');
+  meta.append(n, s); b.append(badge, meta);
+  b.onclick = () => play(c);
+  const star = document.createElement('button'); star.className = 'icon-btn';
+  star.textContent = '★'; star.setAttribute('aria-label', 'Favori : ' + c.name);
+  star.setAttribute('aria-pressed', favs.has(c.id));
+  star.onclick = () => { toggleFav(c); render(); };
+  li.append(b, star);
+  if (custom.some(x => x.id === c.id)){
+    const del = document.createElement('button'); del.className = 'icon-btn';
+    del.textContent = '✕'; del.setAttribute('aria-label', 'Supprimer ' + c.name);
+    del.onclick = () => { custom = custom.filter(x => x.id !== c.id); store.set('ftv.custom', custom); render(); };
+    li.append(del);
+  }
+  return li;
+}
+
+function renderMine(){
   const ul = $('#list'); ul.textContent = '';
   const items = all().filter(c =>
     filter === 'all' ? true :
     filter === 'fav' ? favs.has(c.id) :
     c.type === filter);
-
   if (!items.length){
     const p = document.createElement('p'); p.className = 'list-empty';
     p.textContent = filter === 'fav' ? "Touche l'étoile d'une chaîne pour la retrouver ici." : "Aucune chaîne dans cette liste.";
     ul.append(p); return;
   }
-  for (const c of items){
-    const li = document.createElement('li'); li.className = 'row' + (c.id === currentId ? ' on' : '');
-    const b = document.createElement('button'); b.className = 'play';
-    const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = c.type === 'yt' ? 'YT' : 'HLS';
-    const meta = document.createElement('span'); meta.className = 'meta';
-    const n = document.createElement('b'); n.textContent = c.name;
-    const s = document.createElement('small'); s.textContent = c.tag || (c.type === 'yt' ? 'YouTube' : 'Flux HLS');
-    meta.append(n, s); b.append(badge, meta);
-    b.onclick = () => play(c);
-    const star = document.createElement('button'); star.className = 'icon-btn';
-    star.textContent = '★'; star.setAttribute('aria-label', 'Favori : ' + c.name);
-    star.setAttribute('aria-pressed', favs.has(c.id));
-    star.onclick = () => { favs.has(c.id) ? favs.delete(c.id) : favs.add(c.id); store.set('ftv.favs', [...favs]); render(); };
-    li.append(b, star);
-    if (custom.some(x => x.id === c.id)){
-      const del = document.createElement('button'); del.className = 'icon-btn';
-      del.textContent = '✕'; del.setAttribute('aria-label', 'Supprimer ' + c.name);
-      del.onclick = () => { custom = custom.filter(x => x.id !== c.id); store.set('ftv.custom', custom); render(); };
-      li.append(del);
+  for (const c of items) ul.append(makeRow(c));
+}
+
+/* ---------- TV en direct (listes publiques iptv-org) ---------- */
+function parseM3U(text){
+  const out = []; let cur = null;
+  for (const raw of text.split(/\r?\n/)){
+    const l = raw.trim();
+    if (l.startsWith('#EXTINF')){
+      cur = { name: l.slice(l.lastIndexOf(',') + 1).trim(), tag: (l.match(/group-title="([^"]*)"/) || [])[1] };
+    } else if (cur && /^https:\/\//i.test(l)){
+      out.push({ id: 'tv:' + l, name: cur.name || 'Chaîne', type: 'hls', url: l, tag: cur.tag || 'TV' });
+      cur = null;
+    } else if (cur && l && !l.startsWith('#')){
+      cur = null; // flux non sécurisé (http) ignoré
     }
-    ul.append(li);
   }
+  return out;
+}
+
+async function loadTv(){
+  const src = $('#tvsrc').value; store.set('ftv.tvsrc', src);
+  const key = 'ftv.pl.' + src, cached = store.get(key, null);
+  if (cached && Date.now() - cached.t < 864e5){ tvItems = cached.items; renderTv(); return; }
+  tvItems = []; $('#tvstatus').textContent = 'Chargement de la liste…'; renderTv();
+  try{
+    const r = await fetch('https://iptv-org.github.io/iptv/' + src + '.m3u');
+    if (!r.ok) throw new Error('http ' + r.status);
+    tvItems = parseM3U(await r.text());
+    store.set(key, { t: Date.now(), items: tvItems });
+  }catch{
+    $('#tvstatus').textContent = "Impossible de charger la liste. Vérifie ta connexion et réessaie.";
+    return;
+  }
+  renderTv();
+}
+
+function renderTv(){
+  const ul = $('#tvlist'); ul.textContent = '';
+  if (!tvItems.length) return;
+  const q = $('#tvq').value.trim().toLowerCase();
+  const found = tvItems.filter(c => !q || c.name.toLowerCase().includes(q));
+  const shown = found.slice(0, 200);
+  $('#tvstatus').textContent = found.length + ' chaîne(s)' + (found.length > shown.length ? ' · 200 affichées, précise ta recherche' : '');
+  for (const c of shown) ul.append(makeRow(c));
+}
+
+function render(){ mode === 'tv' ? renderTv() : renderMine(); }
+
+function applyMode(){
+  document.querySelectorAll('#modes button').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === mode));
+  $('#tabs').hidden = mode === 'tv';
+  $('#mine').hidden = mode === 'tv';
+  $('#tvbox').hidden = mode !== 'tv';
+  if (mode === 'tv' && !tvItems.length) loadTv(); else render();
 }
 
 /* ---------- Événements ---------- */
@@ -233,6 +390,24 @@ $('#tabs').addEventListener('click', e => {
   document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === btn));
   render();
 });
+
+$('#modes').addEventListener('click', e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  mode = btn.dataset.m; store.set('ftv.mode', mode); applyMode();
+});
+$('#tvsrc').addEventListener('change', loadTv);
+$('#quality').value = String(quality);
+$('#quality').addEventListener('change', e => { quality = Number(e.target.value); store.set('ftv.q', quality); applyQuality(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  const v = document.querySelector('#stage video'); if (v) v.pause();
+  if (document.querySelector('#stage iframe')){
+    clearStage();
+    showMsg("Lecture arrêtée pour économiser tes données. Touche la chaîne pour reprendre.", true);
+  }
+});
+$('#tvq').addEventListener('input', renderTv);
+{ const saved = store.get('ftv.tvsrc', null); if (saved) $('#tvsrc').value = saved; }
 
 $('#add').addEventListener('submit', e => {
   e.preventDefault();
@@ -245,7 +420,7 @@ $('#add').addEventListener('submit', e => {
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-render();
+applyMode();
 </script>
 </body>
 </html>

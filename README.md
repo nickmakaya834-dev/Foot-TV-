@@ -1,6 +1,6 @@
 # Foot TV
 
-PWA de TV en ligne pour le football : chaînes YouTube en direct et flux HLS.
+PWA de TV en ligne : chaînes YouTube en direct, flux HLS et section « TV en direct » alimentée par les listes publiques iptv-org (par pays ou catégorie).
 
 ## Fichiers
 - `index.html` : l'application (liste des chaînes, lecteur, favoris)
@@ -18,3 +18,12 @@ PWA de TV en ligne pour le football : chaînes YouTube en direct et flux HLS.
 - Dans le code : modifier le tableau `DEFAULTS` au début du script de `index.html`.
 
 N'utilise que des flux que tu as le droit de diffuser.
+
+## TV en direct
+L'onglet « TV en direct » charge à la demande une liste publique de flux (iptv-org). Les flux sont ceux que les chaînes rendent accessibles ; certains sont coupés ou bloqués selon les pays.
+
+## Économie de données
+- Sélecteur « Qualité vidéo » (360p par défaut) pour les flux HLS.
+- La lecture se met en pause quand tu quittes l'app.
+- Les listes de TV sont gardées 24 h dans le téléphone.
+- YouTube choisit sa qualité lui-même : la baisser dans le lecteur YouTube.
