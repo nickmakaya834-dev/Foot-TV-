@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2a1b">
+<title>Foot TV</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{
+  --turf:#0d2a1b; --turf-2:#14391f; --line:#2c5a3b; --chalk:#f2efe4; --chalk-dim:#a9b8a8; --flood:#ffd23f; --alert:#ff8a6b;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--turf);color:var(--chalk);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+h1{font-size:1.25rem;letter-spacing:.02em}
+#now{font-size:.85rem;color:var(--chalk-dim);max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage{position:relative;background:#000;aspect-ratio:16/9;width:100%;max-height:52vh;border-top:2px solid var(--line);border-bottom:2px solid var(--line)}
+.stage video,.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;color:var(--chalk-dim);text-align:center;padding:16px}
+.empty svg{width:72px;height:auto;opacity:.8}
+.err{color:var(--alert)}
+nav{display:flex;gap:8px;padding:12px 16px 4px;overflow-x:auto}
+nav button{background:none;border:1px solid var(--line);color:var(--chalk);padding:7px 14px;border-radius:999px;font:inherit;font-size:.9rem;white-space:nowrap;cursor:pointer}
+nav button[aria-pressed="true"]{background:var(--chalk);color:var(--turf);border-color:var(--chalk)}
+main{flex:1;overflow-y:auto;padding:8px 16px 24px}
+ul{list-style:none;padding:0}
+li.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+li.row .play{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.badge{flex:none;width:42px;height:42px;border-radius:8px;background:var(--turf-2);border:1px solid var(--line);display:grid;place-content:center;font-weight:700;font-size:.9rem}
+.meta{min-width:0}
+.meta b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta small{color:var(--chalk-dim)}
+li.row.on .badge{background:var(--flood);color:var(--turf);border-color:var(--flood)}
+.icon-btn{background:none;border:0;color:var(--chalk-dim);font-size:1.4rem;padding:6px;cursor:pointer;line-height:1}
+.icon-btn[aria-pressed="true"]{color:var(--flood)}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--flood);outline-offset:2px}
+details{margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+summary{cursor:pointer;font-weight:600}
+form{display:grid;gap:10px;margin-top:12px}
+label{display:grid;gap:4px;font-size:.85rem;color:var(--chalk-dim)}
+input,select{background:var(--turf-2);border:1px solid var(--line);color:var(--chalk);padding:10px;border-radius:8px;font:inherit}
+.submit{background:var(--flood);color:var(--turf);border:0;padding:11px;border-radius:8px;font:inherit;font-weight:700;cursor:pointer}
+.hint{font-size:.8rem;color:var(--chalk-dim);line-height:1.4}
+.list-empty{padding:24px 0;color:var(--chalk-dim);text-align:center}
+@media (min-width:900px){
+  body{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto 1fr}
+  header{grid-column:1/3}
+  .stage{max-height:none;align-self:start;grid-column:1;grid-row:2}
+  .side{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-height:0}
+}
+.side{display:contents}
+@media (min-width:900px){.side{display:flex}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Foot TV</h1>
+  <span id="now">Aucune chaîne</span>
+</header>
+
+<div class="stage" id="stage">
+  <div class="empty" id="empty">
+    <svg viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+      <rect x="4" y="4" width="112" height="72" rx="4"/><line x1="60" y1="4" x2="60" y2="76"/><circle cx="60" cy="40" r="12"/>
+    </svg>
+    <span>Choisis une chaîne pour lancer le direct</span>
+  </div>
+</div>
+
+<div class="side">
+  <nav id="tabs" aria-label="Filtres">
+    <button data-f="all" aria-pressed="true">Toutes</button>
+    <button data-f="fav" aria-pressed="false">Favoris</button>
+    <button data-f="yt" aria-pressed="false">YouTube</button>
+    <button data-f="hls" aria-pressed="false">HLS</button>
+  </nav>
+
+  <main>
+    <ul id="list"></ul>
+
+    <details>
+      <summary>Ajouter une chaîne</summary>
+      <form id="add">
+        <label>Nom
+          <input name="name" required maxlength="40" placeholder="Ex. Chaîne de mon club">
+        </label>
+        <label>Lien
+          <input name="url" required inputmode="url" placeholder="Lien YouTube ou flux .m3u8">
+        </label>
+        <button class="submit" type="submit">Ajouter</button>
+        <p class="hint">Liens acceptés : vidéo ou direct YouTube (youtube.com/watch?v=…, youtu.be/…), chaîne YouTube au format youtube.com/channel/UC…, ou flux HLS en .m3u8. N'ajoute que des flux que tu as le droit de diffuser.</p>
+      </form>
+    </details>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+/* ---------- Chaînes de départ ----------
+   type "yt"  : id = identifiant de vidéo/direct (11 caractères) ou de chaîne (UC…)
+   type "hls" : url = lien .m3u8
+   Remplace les lignes marquées "À REMPLIR" par de vrais liens légaux. */
+const DEFAULTS = [
+  { id:"demo-hls",  name:"Flux test HLS",        type:"hls", url:"https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", tag:"Démo technique" },
+  { id:"club-1",    name:"Chaîne officielle d'un club", type:"yt", ref:"", tag:"À REMPLIR : id de la chaîne YouTube" },
+  { id:"ligue-1",   name:"Chaîne officielle d'une ligue", type:"yt", ref:"", tag:"À REMPLIR : id de la chaîne YouTube" }
+];
+
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d }catch{ return d } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch{} }
+};
+
+let custom = store.get('ftv.custom', []);
+let favs = new Set(store.get('ftv.favs', []));
+let filter = 'all';
+let currentId = store.get('ftv.last', null);
+let hls = null;
+
+const all = () => [...DEFAULTS, ...custom];
+
+/* ---------- Lecture d'un lien saisi ---------- */
+function parseLink(raw){
+  raw = raw.trim();
+  if (/\.m3u8(\?|$)/i.test(raw)) {
+    if (!/^https:\/\//i.test(raw)) return { err:"Le flux doit commencer par https://" };
+    return { type:'hls', url:raw };
+  }
+  let u; try{ u = new URL(raw) }catch{ return { err:"Lien invalide" } }
+  const host = u.hostname.replace(/^www\./,'');
+  if (host === 'youtu.be') return { type:'yt', ref:u.pathname.slice(1) };
+  if (host.endsWith('youtube.com')) {
+    if (u.searchParams.get('v')) return { type:'yt', ref:u.searchParams.get('v') };
+    const m = u.pathname.match(/^\/(channel|live|embed)\/([\w-]+)/);
+    if (m) return { type:'yt', ref:m[2] };
+    if (u.pathname.startsWith('/@')) return { err:"Les liens @nom ne peuvent pas être intégrés. Ouvre la chaîne et copie le lien youtube.com/channel/UC…" };
+  }
+  return { err:"Lien non reconnu" };
+}
+
+/* ---------- Lecteur ---------- */
+function clearStage(){
+  if (hls){ hls.destroy(); hls = null; }
+  document.querySelectorAll('#stage video, #stage iframe, #stage .err-box').forEach(n => n.remove());
+}
+function showMsg(text){
+  const d = document.createElement('div');
+  d.className = 'empty err-box err';
+  d.textContent = text;
+  $('#stage').append(d);
+}
+function play(ch){
+  clearStage();
+  $('#empty').hidden = true;
+  currentId = ch.id; store.set('ftv.last', ch.id);
+  $('#now').textContent = ch.name;
+
+  if (ch.type === 'yt'){
+    if (!ch.ref){ showMsg("Cette chaîne n'a pas encore de lien. Ajoute-en un ci-dessous."); render(); return; }
+    const f = document.createElement('iframe');
+    const isChannel = /^UC[\w-]{20,}$/.test(ch.ref);
+    f.src = isChannel
+      ? `https://www.youtube.com/embed/live_stream?channel=${encodeURIComponent(ch.ref)}&autoplay=1&playsinline=1`
+      : `https://www.youtube.com/embed/${encodeURIComponent(ch.ref)}?autoplay=1&playsinline=1`;
+    f.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
+    f.allowFullscreen = true;
+    f.title = ch.name;
+    $('#stage').append(f);
+  } else {
+    const v = document.createElement('video');
+    v.controls = true; v.autoplay = true; v.playsInline = true;
+    $('#stage').append(v);
+    if (window.Hls && Hls.isSupported()){
+      hls = new Hls();
+      hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) showMsg("Flux indisponible. Réessaie plus tard."); });
+      hls.loadSource(ch.url); hls.attachMedia(v);
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')){
+      v.src = ch.url;
+    } else showMsg("Ce navigateur ne lit pas les flux HLS.");
+  }
+  render();
+}
+
+/* ---------- Liste ---------- */
+function render(){
+  const ul = $('#list'); ul.textContent = '';
+  const items = all().filter(c =>
+    filter === 'all' ? true :
+    filter === 'fav' ? favs.has(c.id) :
+    c.type === filter);
+
+  if (!items.length){
+    const p = document.createElement('p'); p.className = 'list-empty';
+    p.textContent = filter === 'fav' ? "Touche l'étoile d'une chaîne pour la retrouver ici." : "Aucune chaîne dans cette liste.";
+    ul.append(p); return;
+  }
+  for (const c of items){
+    const li = document.createElement('li'); li.className = 'row' + (c.id === currentId ? ' on' : '');
+    const b = document.createElement('button'); b.className = 'play';
+    const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = c.type === 'yt' ? 'YT' : 'HLS';
+    const meta = document.createElement('span'); meta.className = 'meta';
+    const n = document.createElement('b'); n.textContent = c.name;
+    const s = document.createElement('small'); s.textContent = c.tag || (c.type === 'yt' ? 'YouTube' : 'Flux HLS');
+    meta.append(n, s); b.append(badge, meta);
+    b.onclick = () => play(c);
+    const star = document.createElement('button'); star.className = 'icon-btn';
+    star.textContent = '★'; star.setAttribute('aria-label', 'Favori : ' + c.name);
+    star.setAttribute('aria-pressed', favs.has(c.id));
+    star.onclick = () => { favs.has(c.id) ? favs.delete(c.id) : favs.add(c.id); store.set('ftv.favs', [...favs]); render(); };
+    li.append(b, star);
+    if (custom.some(x => x.id === c.id)){
+      const del = document.createElement('button'); del.className = 'icon-btn';
+      del.textContent = '✕'; del.setAttribute('aria-label', 'Supprimer ' + c.name);
+      del.onclick = () => { custom = custom.filter(x => x.id !== c.id); store.set('ftv.custom', custom); render(); };
+      li.append(del);
+    }
+    ul.append(li);
+  }
+}
+
+/* ---------- Événements ---------- */
+$('#tabs').addEventListener('click', e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  filter = btn.dataset.f;
+  document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === btn));
+  render();
+});
+
+$('#add').addEventListener('submit', e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const r = parseLink(fd.get('url'));
+  if (r.err){ alert(r.err); return; }
+  const ch = { id:'c' + Date.now(), name:String(fd.get('name')).trim(), ...r, tag: r.type === 'yt' ? 'YouTube' : 'Flux HLS' };
+  custom.push(ch); store.set('ftv.custom', custom);
+  e.target.reset(); render(); play(ch);
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+render();
+</script>
+</body>
+</html>
